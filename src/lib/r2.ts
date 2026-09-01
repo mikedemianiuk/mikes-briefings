@@ -25,6 +25,19 @@ export interface DigestContext {
   contextString: string; // Pre-formatted context for prompts
 }
 
+export interface StoredMonthlyReport {
+  monthStart: string;
+  monthEnd: string;
+  title: string;
+  topics: string[];
+  executiveSummary: string;
+  marketAnalysis: string;
+  competitiveLandscape: string;
+  productDevelopment: string;
+  strategicImplications: string;
+  generatedAt: string;
+}
+
 // ============================================================================
 // R2 STORAGE SERVICE
 // ============================================================================
@@ -182,6 +195,26 @@ export class R2Storage {
     });
 
     return list.objects.map((obj) => obj.key);
+  }
+
+  /**
+   * Store a monthly report to R2
+   * Key format: reports/YYYY-MM.json derived from report.monthStart
+   */
+  async storeMonthlyReport(report: StoredMonthlyReport): Promise<string> {
+    const monthStartDate = new Date(report.monthStart);
+    const year = monthStartDate.getFullYear();
+    const month = String(monthStartDate.getMonth() + 1).padStart(2, '0');
+    const key = `reports/${year}-${month}.json`;
+
+    await this.bucket.put(key, JSON.stringify(report, null, 2), {
+      httpMetadata: {
+        contentType: 'application/json',
+      },
+    });
+
+    console.log(`[R2] Stored monthly report: ${key}`);
+    return key;
   }
 
   /**

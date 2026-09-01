@@ -14,6 +14,7 @@ import { format, parseISO } from 'date-fns';
 import { DEFAULT_MODELS } from '../../lib/constants.js';
 import { renderPrompt, getPrompt, getProfileContext } from '../../lib/prompts.js';
 import type { NewMonthlySummary } from '../../db/types.js';
+import { createR2Storage } from '../../lib/r2.js';
 
 export interface MonthlyReportMessage {
   monthStartDate: string;
@@ -215,6 +216,27 @@ async function processMonthlyReport(
     } satisfies NewMonthlySummary)
     .returningAll()
     .executeTakeFirstOrThrow();
+
+  // Write to R2 for external consumption (Hermes synthesis layer)
+  try {
+    const r2Storage = createR2Storage(env.briefings_md_output);
+    await r2Storage.storeMonthlyReport({
+      monthStart: new Date(savedReport.monthStartDate).toISOString().split('T')[0]!,
+      monthEnd: new Date(savedReport.monthEndDate).toISOString().split('T')[0]!,
+      title: savedReport.title,
+      topics: savedReport.topics ? (JSON.parse(savedReport.topics) as string[]) : [],
+      executiveSummary: savedReport.executiveSummary,
+      marketAnalysis: savedReport.marketAnalysis,
+      competitiveLandscape: savedReport.competitiveLandscape,
+      productDevelopment: savedReport.productDevelopment,
+      strategicImplications: savedReport.strategicImplications,
+      generatedAt: new Date().toISOString(),
+    });
+    console.log(`[monthly-report] Stored to R2: reports/${new Date(savedReport.monthStartDate).toISOString().slice(0, 7)}.json`);
+  } catch (r2Err) {
+    // Non-fatal: R2 write failure should not block email delivery
+    console.error('[monthly-report] R2 write failed (non-fatal):', r2Err);
+  }
 
   // Create relations to weekly summaries
   if (weeklySummaries.length > 0) {
